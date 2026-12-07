@@ -15,3 +15,6 @@ vitest.config.*.timestamp*
 .data
 # Docs live in Tabula (project carnaby-sk), see CLAUDE.md
 docs/
+# Claude Code: personal settings (public repo, so no committed settings.json) and worktrees
+.claude/settings.local.json
+.claude/worktrees/
