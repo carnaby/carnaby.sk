@@ -83,6 +83,15 @@ d('carnaby MCP server', () => {
     expect(client.getInstructions()).toContain('carnaby.sk');
   });
 
+  it('keeps instructions and tool descriptions short enough for clients not to truncate them', async () => {
+    // Claude Code and claude.ai silently cut server instructions at 4096 characters (tool descriptions reportedly at
+    // 2048); keep a margin so new features cannot push the text past the limit unnoticed.
+    expect(client.getInstructions()?.length ?? 0).toBeLessThanOrEqual(3600);
+    const { tools } = await client.listTools();
+    const tooLong = tools.map((t) => ({ name: t.name, length: (t.description ?? '').length })).filter((t) => t.length > 2000);
+    expect(tooLong).toEqual([]);
+  });
+
   it('runs a full post lifecycle: create → partial update → publish → archive → delete', async () => {
     const created = await ok<{ post: { id: number; slug: string; status: string; categories: string[] } }>('create_post', {
       translations: { sk: { title: `Nový song ${runId}`, content: '## Sloha\n\ntext', excerpt: 'Teaser' } },
