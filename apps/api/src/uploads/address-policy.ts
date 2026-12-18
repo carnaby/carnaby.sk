@@ -1,10 +1,10 @@
 import { isIP } from 'node:net';
 
 /** IPv4 ranges the server never fetches from: "this" network, private, CGNAT, loopback, link-local
- * (incl. cloud metadata 169.254.169.254), IETF/documentation, benchmarking, multicast and reserved. */
+ * (incl. cloud metadata 169.254.169.254), IETF/documentation, 6to4 relay anycast, benchmarking, multicast and reserved. */
 const BLOCKED_V4: ReadonlyArray<readonly [string, number]> = [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
   ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3],
 ];
 
@@ -50,20 +50,28 @@ function v6Groups(address: string): number[] | null {
 /** True only for a globally routable unicast address. Anything else -- including garbage -- is false,
  * so callers can use it as an allowlist check before connecting. */
 export function isPublicAddress(ip: string): boolean {
-  const address = ip.replace(/^\[|\]$/g, '').split('%')[0]!;
+  // A zone id (`fe80::1%eth0`) names an interface, which only non-global addresses need. Brackets come in pairs
+  // around an IPv6 literal, as in a URL host.
+  if (ip.includes('%')) return false;
+  const bracketed = ip.startsWith('[') && ip.endsWith(']');
+  const address = bracketed ? ip.slice(1, -1) : ip;
   const family = isIP(address);
-  if (family === 4) return isPublicV4(v4ToInt(address)!);
+  if (family === 4 && !bracketed) return isPublicV4(v4ToInt(address)!);
   if (family !== 6) return false;
   const g = v6Groups(address);
   if (!g) return false;
+  // Forms that carry an IPv4 address reach that address, so they are as public as it is.
   const embeddedV4 = g[6]! * 65536 + g[7]!;
-  const firstFiveZero = g.slice(0, 5).every((x) => x === 0);
-  if (firstFiveZero && (g[5] === 0xffff || g[5] === 0)) return isPublicV4(embeddedV4); // ::ffff:a.b.c.d, ::a.b.c.d, ::, ::1
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return isPublicV4(embeddedV4); // mapped ::ffff:a.b.c.d
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return isPublicV4(embeddedV4); // NAT64
-  if (g[0] === 0x2002) return isPublicV4(g[1]! * 65536 + g[2]!); // 6to4
-  if ((g[0]! & 0xfe00) === 0xfc00) return false; // unique local fc00::/7
-  if ((g[0]! & 0xffc0) === 0xfe80) return false; // link-local fe80::/10
-  if ((g[0]! & 0xff00) === 0xff00) return false; // multicast
-  if (g[0] === 0x2001 && g[1] === 0x0db8) return false; // documentation
+  // 6to4 2002::/16 is refused whatever IPv4 it carries: that IPv4 is the router, the address is a host behind it.
+  if (g[0] === 0x2002) return false;
+  // Everything outside global unicast 2000::/3 is special-purpose or unallocated: ::/96 (incl. ::, ::1 and the
+  // deprecated IPv4-compatible form), SIIT ::ffff:0:0:0/96, local NAT64 64:ff9b:1::/48, discard 100::/64,
+  // SRv6 5f00::/16, unique local fc00::/7, link-local fe80::/10, site-local fec0::/10, multicast ff00::/8.
+  if ((g[0]! & 0xe000) !== 0x2000) return false;
+  if (g[0] === 0x2001 && g[1]! < 0x0200) return false; // IETF protocol assignments 2001::/23, incl. Teredo 2001::/32
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return false; // documentation 2001:db8::/32
+  if (g[0] === 0x3fff && g[1]! < 0x1000) return false; // documentation 3fff::/20
   return true;
 }
