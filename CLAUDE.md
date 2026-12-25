@@ -18,8 +18,9 @@ Nový alebo zmenený súbor v `docs/` ulož do Tabula (`tabula push`, na webe `w
 - Handoff state (gitignored, kept in Tabula): `docs/handoff/carnaby-sk-agent.md`
 - Agent knowledge (gitignored, kept in Tabula): `docs/agents/carnaby-sk-agent.md`
 
-The last session's handoff is imported below. Read it before answering anything, continue from its "Pokračuj tu"
-section and check its "Overený stav" against reality before relying on it.
+The last session's handoff is imported below. Read it before answering anything and check its "Overený stav" against
+reality before relying on it. The user's request comes first; continue from its "Pokračuj tu" section when they give no
+other task.
 
 @docs/handoff/carnaby-sk-agent.md
 
@@ -35,4 +36,5 @@ are synced.
 - Without the `tabula` command (Claude Code on the web, claude.ai): read synced files with `read_file` and save every
   new or changed one (spec, plan, `progress.md`, handoff state) with `write_file`.
 - At handoff run `tabula push` after writing the state file.
-- Never write project memories. Add a global rule only when the user explicitly asks.
+- Never write project memories, in Tabula or in Claude Code's auto-memory: project knowledge goes to `docs/agents/`.
+  Add a global rule only when the user explicitly asks.
