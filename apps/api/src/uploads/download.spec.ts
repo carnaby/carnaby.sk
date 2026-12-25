@@ -1,4 +1,4 @@
-import { parsePrivateHosts } from '@carnaby/safe-fetch';
+import { checkUrl, parsePrivateHosts } from '@carnaby/safe-fetch';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
@@ -45,6 +45,8 @@ beforeAll(async () => {
       return;
     }
     if (path === '/to-private') return res.writeHead(301, { location: 'http://10.0.0.1/secret' }).end();
+    if (path === '/bad-location') return res.writeHead(302, { location: 'http://[' }).end();
+    if (path === '/deflate') return res.writeHead(200, { 'content-encoding': 'deflate' }).end(zlib.deflateSync('x'));
     if (path === '/missing') return res.writeHead(404).end();
     if (path === '/gone') return res.writeHead(410).end();
     if (path === '/boom') return res.writeHead(500).end();
@@ -115,12 +117,21 @@ describe('download from a local test server', () => {
     expect(res.body.length).toBe(1000);
   });
 
-  it('closes the connection once it has the start it needs', async () => {
-    const res = await download(`${base}/endless`, { maxBytes: 1000, truncate: true, privateHosts: LOCAL });
-    expect(res.body.length).toBe(1000);
+  it.each([true, false])('closes the connection at the cap (truncate: %s)', async (truncate) => {
+    const result = download(`${base}/endless`, { maxBytes: 1000, truncate, privateHosts: LOCAL });
+    if (truncate) expect((await result).body.length).toBe(1000);
+    else await expect(result).rejects.toBeInstanceOf(ResponseTooLargeError);
     await expect(
       Promise.race([endlessClosed, new Promise((_, reject) => setTimeout(() => reject(new Error('socket still open')), 500))]),
     ).resolves.toBeUndefined();
+  });
+
+  it('refuses a redirect to an address that does not parse', async () => {
+    await expect(download(`${base}/bad-location`, { maxBytes: 1000, privateHosts: LOCAL })).rejects.toBeInstanceOf(BlockedUrlError);
+  });
+
+  it('refuses deflate, which the package can not decode within the cap', async () => {
+    await expect(download(`${base}/deflate`, { maxBytes: 1000, privateHosts: LOCAL })).rejects.toThrow('unsupported_encoding');
   });
 
   it('decodes gzip', async () => {
@@ -149,10 +160,25 @@ describe('download with the default (production) rules', () => {
     'https://100.64.0.1/', 'https://169.254.169.254/latest/meta-data/', 'https://0.0.0.0/', 'https://192.88.99.1/', 'https://224.0.0.1/',
     'https://[::]/', 'https://[::1]/', 'https://[::ffff:127.0.0.1]/', 'https://[::ffff:0:7f00:1]/', 'https://[::7f00:1]/',
     'https://[64:ff9b::a00:1]/', 'https://[64:ff9b:1::a00:1]/', 'https://[2002:a00:1::]/', 'https://[2001::1]/', 'https://[2001:db8::1]/',
-    'https://[3fff::1]/', 'https://[5f00::1]/', 'https://[4000::1]/', 'https://[fc00::1]/', 'https://[fe80::1]/', 'https://[fec0::1]/', 'https://[ff02::1]/',
+    'https://[3fff::1]/', 'https://[5f00::1]/', 'https://[4000::1]/', 'https://[fc00::1]/', 'https://[fe80::1]/', 'https://[fec0::1]/', 'https://[ff02::1]/', 'https://[100::1]/',
+    // a public IPv4 inside does not make these forms public
+    'https://[2002:808:808:1::1]/', 'https://[64:ff9b::808:808]/', 'https://[64:ff9b:1::808:808]/', 'https://[::ffff:0:808:808]/', 'https://[::808:808]/',
     'https://example.com:8443/', 'http://example.com/', 'ftp://example.com/', 'file:///etc/passwd', 'https://user:pw@example.com/', 'not a url',
   ])('blocks %s before connecting', async (url) => {
     await expect(download(url, { maxBytes: 1000 })).rejects.toBeInstanceOf(BlockedUrlError);
+  });
+
+  it.each([
+    'https://example.com/', 'https://1.1.1.1/', 'https://172.32.0.1/', 'https://100.128.0.1/', 'https://192.88.100.0/',
+    'https://[2606:4700::1111]/', 'https://[2001:200::1]/', 'https://[2a00:1450:4001:82a::200e]/', 'https://[::ffff:8.8.8.8]/',
+  ])('leaves %s open (checked without a request)', (url) => {
+    expect(checkUrl(url, null).ok).toBe(true);
+  });
+
+  it.each(['http://example.com/', 'https://example.com:8443/'])('says what is allowed instead of %s', async (url) => {
+    const result = download(url, { maxBytes: 1000 });
+    await expect(result).rejects.toThrow('only https URLs on the default port are allowed');
+    await expect(result).rejects.toThrow('example.com');
   });
 
   it('blocks a hostname that resolves to loopback', async () => {
@@ -166,6 +192,8 @@ describe('download with the default (production) rules', () => {
   });
 
   it('reports a host that does not exist as unavailable, not as refused', async () => {
-    await expect(download('https://no-such-host.invalid/', { maxBytes: 1000 })).rejects.toBeInstanceOf(UpstreamUnavailableError);
+    const result = download('https://no-such-host.invalid/', { maxBytes: 1000 });
+    await expect(result).rejects.toBeInstanceOf(UpstreamUnavailableError);
+    await expect(result).rejects.toThrow('no-such-host.invalid');
   });
 });

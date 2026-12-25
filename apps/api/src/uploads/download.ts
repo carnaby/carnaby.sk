@@ -24,19 +24,37 @@ export interface Download {
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; carnaby.sk link preview; +https://carnaby.sk)';
 
-/** The address itself was refused; every other code is a failure of the other side or of the network. */
-const REFUSED: ReadonlySet<SafeFetchErrorCode> = new Set<SafeFetchErrorCode>([
-  'invalid_url', 'plain_http_not_allowed', 'port_not_allowed', 'blocked_address', 'redirect_rejected', 'too_many_redirects',
-]);
+/** Refused addresses, bodies over the cap, and failures of the other side or the network. A record, so a code that a
+ * new version of the package adds fails the type check until it gets a place here. */
+const ERROR_CLASSES: Record<SafeFetchErrorCode, new (message: string) => Error> = {
+  invalid_url: BlockedUrlError,
+  plain_http_not_allowed: BlockedUrlError,
+  port_not_allowed: BlockedUrlError,
+  blocked_address: BlockedUrlError,
+  redirect_rejected: BlockedUrlError,
+  too_many_redirects: BlockedUrlError,
+  too_large: ResponseTooLargeError,
+  timeout: UpstreamUnavailableError,
+  aborted: UpstreamUnavailableError,
+  connect_failed: UpstreamUnavailableError,
+  connection_lost: UpstreamUnavailableError,
+  unsupported_encoding: UpstreamUnavailableError,
+  failed: UpstreamUnavailableError,
+};
 
-function asDownloadError(error: unknown): unknown {
+/** The package words these two for callers with a list of private hosts, which we don't have. */
+const HTTPS_ONLY: ReadonlySet<SafeFetchErrorCode> = new Set<SafeFetchErrorCode>(['plain_http_not_allowed', 'port_not_allowed']);
+
+/** `lastHost` is the host of the last request: it can differ from the link's own (a redirect, an image on a CDN).
+ * Only hosts go into messages, because the rest of a link can carry a token. */
+function asDownloadError(error: unknown, lastHost: string | undefined): unknown {
   if (!(error instanceof SafeFetchError)) return error;
-  const message = `${error.message} (${error.host ? `${error.code}, ${error.host}` : error.code})`;
-  if (error.code === 'too_large') return new ResponseTooLargeError(message);
-  return REFUSED.has(error.code) ? new BlockedUrlError(message) : new UpstreamUnavailableError(message);
+  const text = HTTPS_ONLY.has(error.code) ? 'only https URLs on the default port are allowed' : error.message;
+  const details = [error.code, error.host ?? lastHost].filter(Boolean).join(', ');
+  return new ERROR_CLASSES[error.code](`${text} (${details})`);
 }
 
-/** The first `limit` bytes; cancelling the rest closes the connection. */
+/** The first `limit` bytes; cancelling the rest closes the connection (over HTTP/2 only its stream). */
 async function readStart(body: ReadableStream<Uint8Array> | null, limit: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   const reader = body?.getReader();
@@ -75,11 +93,14 @@ export async function download(rawUrl: string, options: DownloadOptions): Promis
         },
       },
     );
-    if (response.status === 404 || response.status === 410) throw new UpstreamNotFoundError(`not found (status ${response.status})`);
-    if (!response.ok) throw new UpstreamUnavailableError(`download failed with status ${response.status}`);
+    if (!response.ok) {
+      const details = `status ${response.status}, ${url?.host}`;
+      if (response.status === 404 || response.status === 410) throw new UpstreamNotFoundError(`not found (${details})`);
+      throw new UpstreamUnavailableError(`the server answered with an error (${details})`);
+    }
     const body = options.truncate ? await readStart(response.body, options.maxBytes) : Buffer.from(await response.arrayBuffer());
     return { url: url ?? new URL(rawUrl), contentType: response.headers.get('content-type') ?? '', body };
   } catch (error) {
-    throw asDownloadError(error);
+    throw asDownloadError(error, url?.host);
   }
 }

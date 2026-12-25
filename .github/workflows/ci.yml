@@ -28,6 +28,7 @@ jobs:
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm nx run-many -t lint typecheck test build
+      - run: node tools/check-api-requires.mjs
 
   images:
     needs: quality
