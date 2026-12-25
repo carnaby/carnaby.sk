@@ -1,7 +1,7 @@
 import { ArgumentsHost, BadGatewayException, BadRequestException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MulterError } from 'multer';
-import { BlockedUrlError, InvalidImageError, NoShareImageError, UpstreamUnavailableError } from './errors';
+import { BlockedUrlError, InvalidImageError, NoShareImageError, UpstreamNotFoundError, UpstreamUnavailableError } from './errors';
 import { MulterErrorFilter, UploadsController } from './uploads.controller';
 import type { UploadsService } from './uploads.service';
 
@@ -58,6 +58,16 @@ describe('MulterErrorFilter', () => {
 });
 
 describe('UploadsController.fromLink', () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
   function controllerWith(impl: (url: string) => Promise<string>) {
     return new UploadsController({ saveImageFromLink: vi.fn(impl) } as unknown as UploadsService);
   }
@@ -82,5 +92,15 @@ describe('UploadsController.fromLink', () => {
     const result = controllerWith(async () => { throw error; }).fromLink('https://a.sk/');
     await expect(result).rejects.toBeInstanceOf(type);
     await expect(result).rejects.toThrow(message);
+  });
+
+  // The editor shows one message for every 502, so the log is the only place that tells them apart.
+  it.each([
+    new UpstreamUnavailableError('request timed out'),
+    new UpstreamNotFoundError('not found (status 404)'),
+  ])('logs the reason and only the host of the link: $message', async (error) => {
+    const result = controllerWith(async () => { throw error; }).fromLink('https://a.sk/preview/s3cret?token=s3cret');
+    await expect(result).rejects.toBeInstanceOf(BadGatewayException);
+    expect(warn.mock.calls).toEqual([[`thumbnail from link failed (a.sk): ${error.message}`]]);
   });
 });

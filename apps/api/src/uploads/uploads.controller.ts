@@ -98,6 +98,8 @@ export class UploadsController {
         throw new BadRequestException('Obrázok nie je podporovaný (jpeg, png, gif, webp, max 10 MB).');
       }
       if (error instanceof UpstreamUnavailableError || error instanceof UpstreamNotFoundError) {
+        // Host only: the rest of a pasted link can carry a token.
+        console.warn(`thumbnail from link failed (${new URL(parsed.data).host}): ${error.message}`);
         throw new BadGatewayException('Stránka alebo obrázok nie sú dostupné.');
       }
       throw error;
