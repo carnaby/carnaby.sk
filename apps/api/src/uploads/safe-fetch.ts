@@ -12,8 +12,10 @@ import { BlockedUrlError, ResponseTooLargeError, UpstreamNotFoundError, Upstream
 export interface UrlPolicy {
   /** Which resolved (or literal) IPs may be contacted. Default: `isPublicAddress`. */
   isAllowedAddress?: (ip: string) => boolean;
-  /** Default false: only the scheme's default port (80/443). */
+  /** Default false: only the scheme's default port (443). */
   allowAnyPort?: boolean;
+  /** Default false: only https. Over plain http anyone on the way could swap the image we store and serve. */
+  allowHttp?: boolean;
 }
 
 export interface SafeFetchOptions {
@@ -63,11 +65,11 @@ function checkUrl(raw: string, base: URL | undefined, policy: UrlPolicy): URL {
   } catch {
     throw new BlockedUrlError('invalid url');
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedUrlError(`${url.protocol} urls are not allowed`);
+  if (url.protocol !== 'https:' && !(policy.allowHttp && url.protocol === 'http:')) throw new BlockedUrlError(`${url.protocol} urls are not allowed`);
   if (url.username || url.password) throw new BlockedUrlError('urls with credentials are not allowed');
   if (url.port !== '' && !policy.allowAnyPort) throw new BlockedUrlError(`port ${url.port} is not allowed`);
   // Literal IPs never go through `lookup`, so they are checked here. WHATWG URL already turned
-  // tricks like http://2130706433/ into 127.0.0.1.
+  // tricks like https://2130706433/ into 127.0.0.1.
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (isIP(host) && !(policy.isAllowedAddress ?? isPublicAddress)(host)) {
     throw new BlockedUrlError(`${host} is not a public address`);
@@ -180,7 +182,7 @@ function fetchOnce(url: URL, options: SafeFetchOptions, policy: UrlPolicy, deadl
 }
 
 /**
- * GET for URLs that come from users (MCP, admin editor): http(s) on default ports only, every address
+ * GET for URLs that come from users (MCP, admin editor): https on port 443 only, every address
  * the host resolves to must be public (checked in the connection's own DNS lookup), redirects are
  * followed manually and re-checked, one deadline for the whole call, body capped while streaming.
  */

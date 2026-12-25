@@ -130,9 +130,9 @@ describe('buildUpsertInput', () => {
     expect(result.input.projectUrl).toBe('https://one-light-day.carnaby.sk/');
   });
 
-  it('rejects a project link that is not http(s), in Slovak', () => {
-    const result = buildUpsertInput({ ...skOnlyState(), projectUrl: 'javascript:alert(1)' });
-    expect(result).toEqual({ errors: ['Odkaz musí byť adresa http:// alebo https://.'] });
+  it('rejects a project link that is not https, in Slovak', () => {
+    const result = buildUpsertInput({ ...skOnlyState(), projectUrl: 'http://example.com/' });
+    expect(result).toEqual({ errors: ['Odkaz musí byť adresa https://.'] });
   });
 });
 

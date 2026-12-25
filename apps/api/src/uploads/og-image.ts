@@ -60,7 +60,8 @@ function decodeEntities(value: string): string {
   });
 }
 
-/** The page's share image (og:image and fallbacks) as an absolute http(s) URL, or null. */
+/** The page's share image (og:image and fallbacks) as an absolute URL, or null. An https image wins over an http one
+ * (og:image is often http with an https og:image:secure_url beside it), because `safeFetch` refuses http. */
 export function findShareImage(html: string, pageUrl: string): string | null {
   const found = new Map<string, string>();
   for (const body of metaTagBodies(html)) {
@@ -69,15 +70,17 @@ export function findShareImage(html: string, pageUrl: string): string | null {
     const content = attributes.get('content')?.trim();
     if (content && (SHARE_IMAGE_KEYS as readonly string[]).includes(key) && !found.has(key)) found.set(key, content);
   }
+  let plain: string | null = null;
   for (const key of SHARE_IMAGE_KEYS) {
     const raw = found.get(key);
     if (!raw) continue;
     try {
       const url = new URL(decodeEntities(raw), pageUrl);
-      if (url.protocol === 'http:' || url.protocol === 'https:') return url.toString();
+      if (url.protocol === 'https:') return url.toString();
+      if (url.protocol === 'http:') plain ??= url.toString();
     } catch {
       // not a URL -- try the next key
     }
   }
-  return null;
+  return plain;
 }

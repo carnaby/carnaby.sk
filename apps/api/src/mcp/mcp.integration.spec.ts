@@ -58,7 +58,7 @@ d('carnaby MCP server', () => {
     await db.insert(categories).values({ slug: categorySlug, name: 'MCP test' });
 
     const server = createCarnabyMcpServer(db, { userId: adminId, email: null, via: 'static-token' }, {
-      urlPolicy: { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true },
+      urlPolicy: { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true, allowHttp: true },
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test', version: '1.0.0' });
@@ -141,12 +141,17 @@ d('carnaby MCP server', () => {
   it('stores projectUrl and takes the thumbnail from the project page', async () => {
     const created = await ok<{ post: { id: number; projectUrl: string | null } }>('create_post', {
       translations: { sk: { title: `Projekt ${runId}`, content: 'x' } },
-      projectUrl: `${siteBase}/project/`,
+      projectUrl: 'https://10.0.0.1/project/',
     });
     const { id } = created.post;
-    expect(created.post.projectUrl).toBe(`${siteBase}/project/`);
+    expect(created.post.projectUrl).toBe('https://10.0.0.1/project/');
 
-    const thumb = await ok<{ postId: number; thumbnail: { filename: string } }>('set_thumbnail_from_link', { postId: id });
+    // Without a url the post's own link is used: here an internal address, so the refusal shows it was tried.
+    const own = await call('set_thumbnail_from_link', { postId: id });
+    expect(own.isError).toBe(true);
+    expect(own.content[0]!.text).toMatch(/10\.0\.0\.1 is not a public address/);
+
+    const thumb = await ok<{ postId: number; thumbnail: { filename: string } }>('set_thumbnail_from_link', { postId: id, url: `${siteBase}/project/` });
     expect(thumb.thumbnail.filename).toMatch(/^link-\d+-[0-9a-f]{6}\.png$/);
     const detail = await ok<{ thumbnail: { filename: string } }>('get_post', { id });
     expect(detail.thumbnail.filename).toBe(thumb.thumbnail.filename);
@@ -160,9 +165,11 @@ d('carnaby MCP server', () => {
     const noLink = await call('set_thumbnail_from_link', { postId: id });
     expect(noLink.content[0]!.text).toMatch(/no projectUrl/);
 
-    const evil = await call('update_post', { id, projectUrl: 'javascript:alert(1)' });
-    expect(evil.isError).toBe(true);
-    expect(evil.content[0]!.text).toMatch(/http/);
+    for (const projectUrl of ['javascript:alert(1)', 'http://example.com/']) {
+      const refused = await call('update_post', { id, projectUrl });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toMatch(/projectUrl: Odkaz musí byť adresa https/);
+    }
 
     const blocked = await call('set_thumbnail_from_link', { postId: id, url: 'http://10.0.0.1/' });
     expect(blocked.isError).toBe(true);

@@ -12,7 +12,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { httpUrl } from '@carnaby/shared';
+import { httpsUrl } from '@carnaby/shared';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage, MulterError } from 'multer';
 import { Response } from 'express';
@@ -87,7 +87,7 @@ export class UploadsController {
   /** Editor "Z odkazu": the project page's share image becomes the thumbnail. Slovak messages -- only the editor calls this. */
   @Post('from-link')
   async fromLink(@Body('url') url?: string): Promise<{ filename: string }> {
-    const parsed = httpUrl.safeParse(url ?? '');
+    const parsed = httpsUrl.safeParse(url ?? '');
     if (!parsed.success) throw new BadRequestException('Táto adresa nie je povolená.');
     try {
       return { filename: await this.uploads.saveImageFromLink(parsed.data) };

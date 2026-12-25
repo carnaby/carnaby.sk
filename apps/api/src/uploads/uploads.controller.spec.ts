@@ -76,7 +76,7 @@ describe('UploadsController.fromLink', () => {
     await expect(controllerWith(async () => 'link-1-abcdef.png').fromLink('https://a.sk/')).resolves.toEqual({ filename: 'link-1-abcdef.png' });
   });
 
-  it.each([undefined, '', 'javascript:alert(1)', 'nope'])('rejects %s without fetching', async (url) => {
+  it.each([undefined, '', 'http://a.sk/', 'javascript:alert(1)', 'nope'])('rejects %s without fetching', async (url) => {
     const save = vi.fn();
     const controller = new UploadsController({ saveImageFromLink: save } as unknown as UploadsService);
     await expect(controller.fromLink(url)).rejects.toThrow('Táto adresa nie je povolená.');

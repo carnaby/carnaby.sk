@@ -303,7 +303,7 @@ export function createCarnabyMcpServer(db: Db, actor: McpActor, options: Carnaby
       isFeatured: z.boolean().default(false),
       youtubeId: z.string().optional().describe('Video id or YouTube URL'),
       soundcloudUrl: z.string().optional(),
-      projectUrl: z.string().optional().describe('http(s) link to the project\'s own site (devlog posts)'),
+      projectUrl: z.string().optional().describe('https link to the project\'s own site (devlog posts)'),
       thumbnail: z.string().optional().describe('Filename returned by upload_image'),
       verbose: z.boolean().default(false).describe('Return the full post including content'),
     },
@@ -450,7 +450,7 @@ export function createCarnabyMcpServer(db: Db, actor: McpActor, options: Carnaby
     title: 'Upload image',
     description: 'Stores an image (jpeg, png, gif or webp, max 10 MB) from a public URL or from base64 data. Returns the filename (for a post thumbnail), resized URLs and a markdown snippet for post content. Optionally sets it straight away as the thumbnail of a post. For files on the local disk prefer create_image_upload.',
     inputSchema: {
-      url: z.string().optional().describe('Public http(s) URL of the image'),
+      url: z.string().optional().describe('Public https URL of the image'),
       base64: z.string().optional().describe('Image bytes as base64 (a data: URL is accepted too)'),
       setAsThumbnailOfPostId: z.number().int().optional(),
     },
@@ -505,7 +505,7 @@ export function createCarnabyMcpServer(db: Db, actor: McpActor, options: Carnaby
     description: 'Downloads the share image (og:image, else twitter:image) of a web page and sets it as the post thumbnail. Uses the post\'s own projectUrl unless a url is given.',
     inputSchema: {
       postId: z.number().int(),
-      url: z.string().optional().describe('http(s) page URL; defaults to the post\'s projectUrl'),
+      url: z.string().optional().describe('https page URL; defaults to the post\'s projectUrl'),
     },
   }, (args) => run(async () => {
     const current = await getPostById(db, args.postId);

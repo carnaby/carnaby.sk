@@ -113,7 +113,7 @@ export async function saveImageBuffer(buffer: Buffer, prefix: 'thumb' | 'img' | 
 /** HTML cap for share-image lookups: the meta tags live in <head>, the rest is never needed. */
 const MAX_HTML_BYTES = 1024 * 1024;
 
-/** Downloads an image from a public http(s) URL (SSRF-safe, capped while streaming) and saves it as a new original. */
+/** Downloads an image from a public https URL (SSRF-safe, capped while streaming) and saves it as a new original. */
 export async function saveImageFromUrl(rawUrl: string, prefix: 'thumb' | 'img' | 'link' = 'img', policy?: UrlPolicy): Promise<string> {
   let body: Buffer;
   try {

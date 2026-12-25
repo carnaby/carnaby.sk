@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BlockedUrlError, ResponseTooLargeError, UpstreamNotFoundError, UpstreamUnavailableError } from './errors';
 import { safeFetch, type UrlPolicy } from './safe-fetch';
 
-/** Local server on 127.0.0.1: allow exactly that address and its random port, nothing else. */
-const LOCAL: UrlPolicy = { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true };
+/** Local server on 127.0.0.1: allow exactly that address, its random port and plain http, nothing else. */
+const LOCAL: UrlPolicy = { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true, allowHttp: true };
 
 let base = '';
 let server: http.Server;
@@ -137,18 +137,22 @@ describe('safeFetch with a local test policy', () => {
 
 describe('safeFetch with the default (production) policy', () => {
   it.each([
-    'http://127.0.0.1/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://2130706433/', 'http://10.0.0.1/',
-    'http://169.254.169.254/latest/meta-data/', 'https://example.com:8443/', 'ftp://example.com/', 'file:///etc/passwd',
-    'http://user:pw@example.com/', 'not a url',
+    'https://127.0.0.1/', 'https://[::1]/', 'https://[::ffff:127.0.0.1]/', 'https://2130706433/', 'https://10.0.0.1/',
+    'https://169.254.169.254/latest/meta-data/', 'https://example.com:8443/', 'ftp://example.com/', 'file:///etc/passwd',
+    'https://user:pw@example.com/', 'not a url',
   ])('blocks %s before connecting', async (url) => {
     await expect(safeFetch(url, { maxBytes: 1000 })).rejects.toBeInstanceOf(BlockedUrlError);
   });
 
   it('blocks a hostname that resolves to loopback', async () => {
-    await expect(safeFetch('http://localhost/', { maxBytes: 1000 })).rejects.toBeInstanceOf(BlockedUrlError);
+    await expect(safeFetch('https://localhost/', { maxBytes: 1000 })).rejects.toThrow(/non-public address/);
+  });
+
+  it('refuses plain http', async () => {
+    await expect(safeFetch('http://example.com/', { maxBytes: 1000 })).rejects.toThrow('http: urls are not allowed');
   });
 
   it('does not accept a random port even for an allowed address', async () => {
-    await expect(safeFetch(`${base}/ok`, { maxBytes: 1000, policy: { isAllowedAddress: () => true } })).rejects.toThrow(/port/);
+    await expect(safeFetch(`${base}/ok`, { maxBytes: 1000, policy: { isAllowedAddress: () => true, allowHttp: true } })).rejects.toThrow(/port/);
   });
 });

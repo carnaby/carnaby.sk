@@ -19,6 +19,13 @@ describe('findShareImage', () => {
     expect(findShareImage('<meta name="twitter:image:src" content="https://a.sk/t.png">', PAGE)).toBe('https://a.sk/t.png');
   });
 
+  it('takes an https image before an http one, whatever the key order', () => {
+    const http = '<meta property="og:image" content="http://a.sk/plain.png">';
+    expect(findShareImage(`${http}<meta property="og:image:secure_url" content="https://a.sk/s.png">`, PAGE)).toBe('https://a.sk/s.png');
+    // Alone it is still returned, so the caller reports a refused address and not a missing image.
+    expect(findShareImage(http, PAGE)).toBe('http://a.sk/plain.png');
+  });
+
   it('handles attribute order, single quotes, unquoted values and case', () => {
     expect(findShareImage("<META CONTENT='/a.png' PROPERTY='OG:IMAGE' />", PAGE)).toBe('https://one-light-day.carnaby.sk/a.png');
     expect(findShareImage('<meta content=https://a.sk/b.png property=og:image>', PAGE)).toBe('https://a.sk/b.png');

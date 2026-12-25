@@ -10,22 +10,21 @@ export const translationInput = z.object({
   metaDescription: z.string().optional(),
 });
 
-/** True for absolute http(s) URLs -- the only schemes a link on the site may use (no javascript:, data:, ...). */
-export function isHttpUrl(value: string): boolean {
+/** True for absolute https URLs -- the only scheme a link on the site may use (no http:, javascript:, data:, ...). */
+export function isHttpsUrl(value: string): boolean {
   try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
+    return new URL(value).protocol === 'https:';
   } catch {
     return false;
   }
 }
 
-/** An absolute http(s) URL, trimmed, at most 2048 characters. Messages are Slovak: the admin editor shows them. */
-export const httpUrl = z
+/** An absolute https URL, trimmed, at most 2048 characters. Messages are Slovak: the admin editor shows them. */
+export const httpsUrl = z
   .string()
   .trim()
   .max(2048, 'Odkaz je príliš dlhý (najviac 2048 znakov).')
-  .refine(isHttpUrl, 'Odkaz musí byť adresa http:// alebo https://.');
+  .refine(isHttpsUrl, 'Odkaz musí byť adresa https://.');
 
 export const postUpsertInput = z.object({
   slug: z.string().min(1).regex(/^[a-z0-9-]+$/),
@@ -34,7 +33,7 @@ export const postUpsertInput = z.object({
   youtubeId: z.string().optional(),
   soundcloudUrl: z.string().url().optional(),
   /** Link to the project's own site (devlog posts); renders the "Open project" button. */
-  projectUrl: httpUrl.optional(),
+  projectUrl: httpsUrl.optional(),
   thumbnailPath: z.string().optional(),
   categoryIds: z.array(z.number().int()),
   /** Overrides the publish date (e.g. the YouTube release date). Omitted = keep the stored one,

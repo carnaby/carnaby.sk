@@ -9,7 +9,7 @@ import { BlockedUrlError, InvalidImageError, NoShareImageError } from './errors'
 import type { UrlPolicy } from './safe-fetch';
 import { saveImageFromLink } from './uploads.service';
 
-const LOCAL: UrlPolicy = { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true };
+const LOCAL: UrlPolicy = { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true, allowHttp: true };
 let base = '';
 let server: http.Server;
 let uploadsDir: string;
