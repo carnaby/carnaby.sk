@@ -1,3 +1,4 @@
+import type { PrivateHosts } from '@carnaby/safe-fetch';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -8,7 +9,7 @@ import {
   InvalidImageError, NoShareImageError, ResponseTooLargeError, UnsupportedMimeTypeError, UpstreamNotFoundError, UpstreamUnavailableError,
 } from './errors';
 import { findShareImage } from './og-image';
-import { safeFetch, type UrlPolicy } from './safe-fetch';
+import { download } from './download';
 
 // Multer only reports the mimetype the client sent, so the mapping below both allowlists the
 // four supported image types AND supplies the on-disk extension — the original filename's
@@ -114,10 +115,10 @@ export async function saveImageBuffer(buffer: Buffer, prefix: 'thumb' | 'img' | 
 const MAX_HTML_BYTES = 1024 * 1024;
 
 /** Downloads an image from a public https URL (SSRF-safe, capped while streaming) and saves it as a new original. */
-export async function saveImageFromUrl(rawUrl: string, prefix: 'thumb' | 'img' | 'link' = 'img', policy?: UrlPolicy): Promise<string> {
+export async function saveImageFromUrl(rawUrl: string, prefix: 'thumb' | 'img' | 'link' = 'img', privateHosts?: PrivateHosts | null): Promise<string> {
   let body: Buffer;
   try {
-    ({ body } = await safeFetch(rawUrl, { maxBytes: MAX_IMAGE_BYTES, accept: 'image/*', policy }));
+    ({ body } = await download(rawUrl, { maxBytes: MAX_IMAGE_BYTES, accept: 'image/*', privateHosts }));
   } catch (error) {
     if (error instanceof ResponseTooLargeError) throw new InvalidImageError(`image too large (max ${MAX_IMAGE_BYTES / 1024 / 1024}MB)`);
     throw error;
@@ -126,9 +127,9 @@ export async function saveImageFromUrl(rawUrl: string, prefix: 'thumb' | 'img' |
 }
 
 /** Saves the share image (og:image, twitter:image) of a project page as a new `link-` original. */
-export async function saveImageFromLink(pageUrl: string, policy?: UrlPolicy): Promise<string> {
-  const page = await safeFetch(pageUrl, {
-    maxBytes: MAX_HTML_BYTES, truncate: true, accept: 'text/html,application/xhtml+xml', policy,
+export async function saveImageFromLink(pageUrl: string, privateHosts?: PrivateHosts | null): Promise<string> {
+  const page = await download(pageUrl, {
+    maxBytes: MAX_HTML_BYTES, truncate: true, accept: 'text/html,application/xhtml+xml', privateHosts,
   });
   const type = page.contentType.split(';')[0]!.trim().toLowerCase();
   if (type !== 'text/html' && type !== 'application/xhtml+xml') {
@@ -136,7 +137,7 @@ export async function saveImageFromLink(pageUrl: string, policy?: UrlPolicy): Pr
   }
   const imageUrl = findShareImage(page.body.toString('utf8'), page.url.toString());
   if (!imageUrl) throw new NoShareImageError('the page has no og:image / twitter:image');
-  return saveImageFromUrl(imageUrl, 'link', policy);
+  return saveImageFromUrl(imageUrl, 'link', privateHosts);
 }
 
 /** YouTube still qualities, best first. `maxresdefault` (1280×720) only exists for HD uploads;

@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 
 vi.mock('sharp', async () => {
-  const actual = await vi.importActual<typeof import('sharp')>('sharp');
-  const spy = vi.fn(actual.default as unknown as (...args: unknown[]) => unknown);
+  const actual = await vi.importActual<{ default: (...args: unknown[]) => unknown }>('sharp');
+  const spy = vi.fn(actual.default);
   return { ...actual, default: spy };
 });
 

@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Db } from '@carnaby/db';
+import type { PrivateHosts } from '@carnaby/safe-fetch';
 import { categories, posts, user } from '@carnaby/db';
 import { LANGUAGES, slugify, type Language, type PostUpsertInput, type TranslationInput } from '@carnaby/shared';
 import { TRPCError } from '@trpc/server';
@@ -24,7 +25,6 @@ import {
 } from '../uploads/uploads.service';
 import { imageInfo } from '../uploads/image-info';
 import { createUploadLink } from '../uploads/upload-links';
-import type { UrlPolicy } from '../uploads/safe-fetch';
 import { YoutubeApiError, YoutubeNotConfiguredError, YoutubeVideoNotFoundError } from '../youtube/youtube.client';
 import { importYoutubeVideo, syncPostFromYoutube, youtubeOverview } from '../youtube/youtube.service';
 import type { McpActor } from './mcp-auth';
@@ -224,7 +224,7 @@ async function assertThumbnailExists(filename: string | undefined, previous?: st
 
 export interface CarnabyMcpOptions {
   /** Tests only: lets the link/URL tools reach a local fake server. Production passes nothing. */
-  urlPolicy?: UrlPolicy;
+  privateHosts?: PrivateHosts | null;
 }
 
 export function createCarnabyMcpServer(db: Db, actor: McpActor, options: CarnabyMcpOptions = {}): McpServer {
@@ -458,7 +458,7 @@ export function createCarnabyMcpServer(db: Db, actor: McpActor, options: Carnaby
     if (!args.url === !args.base64) throw new ToolError('Pass exactly one of url or base64.');
     const prefix = args.setAsThumbnailOfPostId ? 'thumb' : 'img';
     const filename = args.url
-      ? await saveImageFromUrl(args.url, prefix, options.urlPolicy)
+      ? await saveImageFromUrl(args.url, prefix, options.privateHosts)
       : await saveImageBuffer(Buffer.from((args.base64 ?? '').replace(/^data:[^;,]*;base64,/, '').replace(/\s+/g, ''), 'base64'), prefix);
     if (args.setAsThumbnailOfPostId) await savePostChanges(db, args.setAsThumbnailOfPostId, { thumbnailPath: filename }, actor.userId);
     return json({ ...imageInfo(filename), thumbnailOfPostId: args.setAsThumbnailOfPostId ?? null });
@@ -511,7 +511,7 @@ export function createCarnabyMcpServer(db: Db, actor: McpActor, options: Carnaby
     const current = await getPostById(db, args.postId);
     const url = args.url?.trim() || current.post.projectUrl;
     if (!url) throw new ToolError('The post has no projectUrl -- pass url.');
-    const filename = await saveImageFromLink(url, options.urlPolicy);
+    const filename = await saveImageFromLink(url, options.privateHosts);
     await savePostChanges(db, args.postId, { thumbnailPath: filename }, actor.userId);
     return json({ postId: args.postId, source: url, thumbnail: imageInfo(filename) });
   }));

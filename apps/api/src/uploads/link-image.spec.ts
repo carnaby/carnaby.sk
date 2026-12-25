@@ -1,3 +1,4 @@
+import { parsePrivateHosts } from '@carnaby/safe-fetch';
 import { promises as fs } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6,10 +7,9 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BlockedUrlError, InvalidImageError, NoShareImageError } from './errors';
-import type { UrlPolicy } from './safe-fetch';
 import { saveImageFromLink } from './uploads.service';
 
-const LOCAL: UrlPolicy = { isAllowedAddress: (ip) => ip === '127.0.0.1', allowAnyPort: true, allowHttp: true };
+const LOCAL = parsePrivateHosts('127.0.0.1');
 let base = '';
 let server: http.Server;
 let uploadsDir: string;

@@ -61,7 +61,7 @@ function decodeEntities(value: string): string {
 }
 
 /** The page's share image (og:image and fallbacks) as an absolute URL, or null. An https image wins over an http one
- * (og:image is often http with an https og:image:secure_url beside it), because `safeFetch` refuses http. */
+ * (og:image is often http with an https og:image:secure_url beside it), because `download` refuses http. */
 export function findShareImage(html: string, pageUrl: string): string | null {
   const found = new Map<string, string>();
   for (const body of metaTagBodies(html)) {
